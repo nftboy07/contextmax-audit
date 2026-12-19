@@ -47,7 +47,10 @@ No dependencies beyond Python 3.10+ stdlib.
 invisible per-file: `routes.export_all` is admin-gated, but the gate is
 `settings.DEBUG or require_admin(...)`, and `settings.py` derives `DEBUG`
 from the existence of `/tmp/app-debug` — a world-writable path. Only a
-whole-repo read connects those two lines. See `demo/report.md`.
+whole-repo read connects those two lines. See `demo/report.md` (offline mock)
+and `demo/report-live.md` — a real `subq-savant-latest` run on 19 Dec 2026
+(832 prompt / 7,708 completion tokens) that returned 3 citation-verified
+findings, including the cross-file DEBUG bypass and a cookie-prefix auth flaw.
 
 ## Why Savant / long context
 

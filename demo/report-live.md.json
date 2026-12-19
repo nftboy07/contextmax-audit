@@ -1,0 +1,108 @@
+{
+  "meta": {
+    "model": "subq-savant-latest",
+    "prompt_tokens": 443
+  },
+  "usage": {
+    "prompt_tokens": 832,
+    "completion_tokens": 7708,
+    "total_tokens": 8540,
+    "prompt_tokens_details": {
+      "cached_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 6946
+    }
+  },
+  "manifest": [
+    {
+      "file": "auth.py",
+      "lines": 3,
+      "sha256": "8cca4fcb8080b660"
+    },
+    {
+      "file": "db.py",
+      "lines": 15,
+      "sha256": "348ebcdea85969c5"
+    },
+    {
+      "file": "routes.py",
+      "lines": 16,
+      "sha256": "3069e7a463bb6ccb"
+    },
+    {
+      "file": "settings.py",
+      "lines": 7,
+      "sha256": "8937c29c27641bc9"
+    }
+  ],
+  "findings": [
+    {
+      "title": "SQL injection in user search via unsanitized query parameter",
+      "severity": "critical",
+      "category": "SQL injection",
+      "evidence": [
+        {
+          "file": "routes.py",
+          "line_start": 7,
+          "line_end": 8,
+          "quote": "    term = request.args.get(\"q\", \"\")\n    return db.search_users(term)"
+        },
+        {
+          "file": "db.py",
+          "line_start": 9,
+          "line_end": 9,
+          "quote": "    cur.execute(f\"SELECT * FROM users WHERE name LIKE '%{term}%'\")"
+        }
+      ],
+      "trace": "The HTTP query parameter q is read in routes.search (routes.py:7) and passed directly to db.search_users (routes.py:8). In db.search_users, term is interpolated into the SQL text with an f-string (db.py:9) and executed against SQLite, so attacker-controlled SQL syntax becomes part of the query.",
+      "impact": "An unauthenticated attacker can inject arbitrary SQL, bypass the LIKE filter, read or modify the users table, and potentially access other data available to the SQLite connection.",
+      "fix": "Use a parameterized query, e.g. cur.execute(\"SELECT * FROM users WHERE name LIKE ?\", (f\"%{term}%\",)), and never interpolate request data into SQL."
+    },
+    {
+      "title": "Admin authorization trusts a client-controlled cookie prefix",
+      "severity": "high",
+      "category": "Authentication bypass",
+      "evidence": [
+        {
+          "file": "auth.py",
+          "line_start": 2,
+          "line_end": 3,
+          "quote": "    session = request.cookies.get(\"session\", \"\")\n    return session.startswith(\"admin:\")"
+        },
+        {
+          "file": "routes.py",
+          "line_start": 14,
+          "line_end": 14,
+          "quote": "    if settings.DEBUG or require_admin(request):"
+        }
+      ],
+      "trace": "require_admin reads the session cookie directly from the request (auth.py:2) and grants admin access whenever the value starts with 'admin:' (auth.py:3). The export_all route treats that boolean as sufficient authorization (routes.py:14) and returns the full user table. There is no signature, MAC, or server-side role lookup validating the cookie.",
+      "impact": "Any client can set session=admin:anything and pass the admin check, exposing the entire user table through the admin-only export.",
+      "fix": "Use signed or server-side session tokens, verify their integrity, and check an exact server-side role or permission rather than a client-supplied prefix."
+    },
+    {
+      "title": "DEBUG filesystem flag bypasses the admin check for full user export",
+      "severity": "high",
+      "category": "Security configuration / authorization bypass",
+      "evidence": [
+        {
+          "file": "settings.py",
+          "line_start": 5,
+          "line_end": 5,
+          "quote": "DEBUG = os.path.exists(\"/tmp/app-debug\")"
+        },
+        {
+          "file": "routes.py",
+          "line_start": 14,
+          "line_end": 15,
+          "quote": "    if settings.DEBUG or require_admin(request):\n        return db.export_all_rows()"
+        }
+      ],
+      "trace": "settings.DEBUG becomes true whenever /tmp/app-debug exists (settings.py:5). In routes.export_all, Python short-circuits settings.DEBUG or require_admin(request) (routes.py:14), so when DEBUG is true require_admin is never called and db.export_all_rows() executes (routes.py:15). The flag is independent of the caller's identity.",
+      "impact": "If /tmp/app-debug exists in a deployed environment, any unauthenticated caller can export the full user table. A stray development artifact or any local process able to create that path silently disables the authorization control.",
+      "fix": "Remove DEBUG from authorization decisions; gate the export solely on a verified admin check and keep debug behavior out of production code paths."
+    }
+  ],
+  "dropped_unverified": 0
+}
