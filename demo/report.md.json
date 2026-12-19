@@ -1,0 +1,69 @@
+{
+  "meta": {
+    "model": "mock (offline demo)",
+    "prompt_tokens": 443
+  },
+  "manifest": [
+    {
+      "file": "auth.py",
+      "lines": 3,
+      "sha256": "8cca4fcb8080b660"
+    },
+    {
+      "file": "db.py",
+      "lines": 15,
+      "sha256": "348ebcdea85969c5"
+    },
+    {
+      "file": "routes.py",
+      "lines": 16,
+      "sha256": "3069e7a463bb6ccb"
+    },
+    {
+      "file": "settings.py",
+      "lines": 7,
+      "sha256": "8937c29c27641bc9"
+    }
+  ],
+  "findings": [
+    {
+      "title": "Admin export reachable without auth when DEBUG flag file present",
+      "severity": "critical",
+      "category": "broken-access-control",
+      "evidence": [
+        {
+          "file": "routes.py",
+          "line_start": 14,
+          "line_end": 14,
+          "quote": "if settings.DEBUG or require_admin(request):"
+        },
+        {
+          "file": "settings.py",
+          "line_start": 5,
+          "line_end": 5,
+          "quote": "DEBUG = os.path.exists(\"/tmp/app-debug\")"
+        }
+      ],
+      "trace": "routes.export_all gates on settings.DEBUG OR admin; settings.py derives DEBUG from existence of /tmp/app-debug, a world-writable path, so any local process/user can flip the gate.",
+      "impact": "Unauthenticated full database export.",
+      "fix": "Never derive security-relevant flags from world-writable paths; require admin unconditionally."
+    },
+    {
+      "title": "SQL injection via search term flowing routes -> db",
+      "severity": "high",
+      "category": "injection",
+      "evidence": [
+        {
+          "file": "db.py",
+          "line_start": 9,
+          "line_end": 9,
+          "quote": "cur.execute(f\"SELECT * FROM users WHERE name LIKE '%{term}%'\")"
+        }
+      ],
+      "trace": "routes.search passes request term unsanitised into db.search_users, which interpolates it into SQL.",
+      "impact": "Data exfiltration / auth bypass via UNION SELECT.",
+      "fix": "Parameterised query with ? placeholder."
+    }
+  ],
+  "dropped_unverified": 1
+}
